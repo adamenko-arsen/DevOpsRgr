@@ -27,7 +27,7 @@ jobs:
       - name: Build backend (check only)
         uses: docker/build-push-action@v5
         with:
-          context: ./backend
+          context: ./src/backend
           push: false
           tags: ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:test
           cache-from: type=gha
