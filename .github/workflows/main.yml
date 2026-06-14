@@ -86,10 +86,9 @@ jobs:
           script: |
             cd /root
             if [ -d "DevOpsRgr" ]; then
-              cd DevOpsRgr && git pull && cd ..
-            else
-              git clone https://github.com/adamenko-arsen/DevOpsRgr.git
+              rm -r ./DevOpsRgr
             fi
+            git clone --branch main https://github.com/adamenko-arsen/DevOpsRgr.git
             cd ./DevOpsRgr/src/deployment
             kubectl apply -f app/backend/backend.deployment.yaml
             kubectl apply -f app/backend/backend.svc.yaml
