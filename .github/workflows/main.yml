@@ -1,0 +1,99 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  BACKEND_IMAGE_NAME: ${{ github.repository_owner }}/devopsrgr-backend
+
+jobs:
+  # Check (work for PR and Push)
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend (check only)
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: false
+          tags: ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Push images (only for Push, ignore PR)
+  push-to-registry:
+    needs: build-and-test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # backend
+      - name: Extract metadata for Backend
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch,suffix=-latest
+            type=sha,format=short
+
+      - name: Build and push Backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          provenance: false
+
+  # Deploy to Main (only by Push to Main)
+  deploy-main:
+    needs: push-to-registry
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to Main server via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_MAIN_HOST }}
+          username: ${{ secrets.SERVER_MAIN_USER }}
+          key: ${{ secrets.SERVER_MAIN_SSH_KEY }}
+          script: |
+            cd /root
+            if [ -d "DevOpsRgr" ]; then
+              cd DevOpsRgr && git pull && cd ..
+            else
+              git clone https://github.com/adamenko-arsen/DevOpsRgr.git
+            fi
+            cd ./DevOpsRgr/src/deployment
+            kubectl apply -f app/backend/backend.deployment.yaml
+            kubectl apply -f app/backend/backend.svc.yaml
+            kubectl apply -f infrastructure/database/database.sts.yaml
+            kubectl apply -f infrastructure/database/database.svc.txt
+            kubectl apply -f infrastructure/backend-ingress/backend-ingress.ingress.yaml
+            kubectl apply -f infrastructure/nginx-service/nginx-service.svc.yaml

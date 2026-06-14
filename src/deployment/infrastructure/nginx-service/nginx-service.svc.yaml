@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingress-nginx-controller
+  namespace: ingress-nginx
+spec:
+  type: NodePort
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+    nodePort: 31632
+  - name: https
+    port: 443
+    targetPort: https
+    nodePort: 32526
+  selector:
+    app.kubernetes.io/component: controller

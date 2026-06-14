@@ -1,0 +1,4 @@
+# Intermediate/compiled files
+/src/backend/obj/
+/src/backend/bin/
+/src/backend/Migration/
